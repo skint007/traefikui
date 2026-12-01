@@ -71,7 +71,10 @@ CREATE TABLE IF NOT EXISTS two_factor (
   id TEXT PRIMARY KEY,
   secret TEXT NOT NULL,
   backup_codes TEXT NOT NULL,
-  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  verified INTEGER DEFAULT 1,
+  failed_verification_count INTEGER DEFAULT 0,
+  locked_until INTEGER
 );
 CREATE INDEX IF NOT EXISTS twoFactor_userId_idx ON two_factor(user_id);
 
@@ -100,6 +103,13 @@ SQL
 # IF NOT EXISTS on ADD/DROP COLUMN, so ignore errors when the change has
 # already been applied.
 sqlite3 "$DB_PATH" "ALTER TABLE user ADD COLUMN role TEXT NOT NULL DEFAULT 'user';" 2>/dev/null || true
+
+# better-auth 1.6+ two-factor columns: `verified` marks a finished TOTP
+# enrollment (existing rows were enrolled before it existed, so they default to
+# verified), and the other two back the lockout after repeated wrong codes.
+sqlite3 "$DB_PATH" "ALTER TABLE two_factor ADD COLUMN verified INTEGER DEFAULT 1;" 2>/dev/null || true
+sqlite3 "$DB_PATH" "ALTER TABLE two_factor ADD COLUMN failed_verification_count INTEGER DEFAULT 0;" 2>/dev/null || true
+sqlite3 "$DB_PATH" "ALTER TABLE two_factor ADD COLUMN locked_until INTEGER;" 2>/dev/null || true
 
 # Servers are now shared globally; drop the per-user ownership column on
 # upgrade. Requires SQLite >= 3.35 (March 2021), which Alpine ships.
