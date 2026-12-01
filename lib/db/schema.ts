@@ -100,6 +100,11 @@ export const twoFactor = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    // Added by better-auth 1.6.2 (unverified TOTP enrollment) and 1.6.22
+    // (two-factor lockout after repeated wrong codes).
+    verified: integer("verified", { mode: "boolean" }).default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
   },
   (table) => [
     index("twoFactor_userId_idx").on(table.userId),
