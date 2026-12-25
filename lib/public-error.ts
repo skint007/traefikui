@@ -1,4 +1,5 @@
 const STATUS = {
+  "invalid-request": 400,
   "invalid-path": 400,
   "invalid-yaml": 400,
   "not-found": 404,

@@ -151,13 +151,13 @@ describe("resource map with real config files", () => {
 
   it.each(["master", "agent"])("refreshes %s API results after external changes without SSE", async (mode) => {
     const route = mode === "master"
-      ? await import("../../../app/api/config/resource-map/route")
-      : await import("../../../app/api/agent/config/resource-map/route");
+      ? await import("../../../app/api/config/[operation]/route")
+      : await import("../../../app/api/agent/config/[operation]/route");
     const read = async () => {
       const request = new NextRequest(`http://localhost/api/${mode === "agent" ? "agent/" : ""}config/resource-map`, {
         headers: { "x-api-key": "test-api-key" },
       });
-      const response = await route.GET(request);
+      const response = await route.GET(request, { params: Promise.resolve({ operation: "resource-map" }) });
       expect(response.status).toBe(200);
       return response.json();
     };
