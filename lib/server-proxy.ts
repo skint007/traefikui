@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { server } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { validateServerUrl, validateResolvedHost } from "@/lib/validate-url";
+import { isPublicErrorCode, PublicError } from "@/lib/public-error";
 import { HEALTH_DEADLINE_MS, RequestDeadlineError, OUTBOUND_DEADLINE_MS, withRequestDeadline } from "@/lib/request-deadline";
 
 export async function getServerById(serverId: string) {
@@ -35,6 +36,17 @@ async function safeFetch(url: string, init: RequestInit): Promise<Response> {
   return fetch(url, init);
 }
 
+/** Older agents send no code, so their messages stay hidden. */
+function agentError(text: string): PublicError | undefined {
+  try {
+    const body = JSON.parse(text) as { code?: unknown; error?: unknown } | null;
+    if (isPublicErrorCode(body?.code) && typeof body?.error === "string") {
+      return new PublicError(body.code, body.error);
+    }
+  } catch { /* A gateway in between can answer with HTML. */ }
+  return undefined;
+}
+
 export async function proxyToAgent<T>(
   serverId: string,
   agentPath: string,
@@ -58,7 +70,7 @@ export async function proxyToAgent<T>(
       const text = await res.text();
       // Preserve an agent's timeout state instead of turning it into a retryable 502.
       if (res.status === 504) throw new RequestDeadlineError(OUTBOUND_DEADLINE_MS);
-      throw new Error(text || `Agent error: ${res.status}`);
+      throw agentError(text) ?? new Error(text || `Agent error: ${res.status}`);
     }
 
     return res.json();

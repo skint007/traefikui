@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { configFiles } from "@/hooks/file-source";
+import { APIRequestError } from "@/lib/client-request";
 import { useUIStore } from "@/store/ui-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +27,7 @@ export default function CertificatesPage() {
   const activeServerId = useUIStore((s) => s.activeServerId);
   const { data, isLoading, error } = useQuery(configFiles(activeServerId).file("certificates.yaml"));
 
+  const isMissing = error instanceof APIRequestError && error.code === "not-found";
   const certConfig = data?.parsed as CertConfig | undefined;
   const certificates = certConfig?.tls?.certificates ?? [];
   const stores = certConfig?.tls?.stores ?? {};
@@ -47,7 +49,17 @@ export default function CertificatesPage() {
             </p>
           </CardContent>
         </Card>
-      ) : error ? (
+      ) : data?.invalid || (error && !isMissing) ? (
+        <Card className="border-destructive">
+          <CardContent className="pt-6">
+            <p role="alert" className="text-sm text-destructive">
+              {data?.invalid
+                ? "certificates.yaml is not valid YAML. Open it in Config Files to fix it."
+                : `Could not read certificates.yaml: ${error?.message}`}
+            </p>
+          </CardContent>
+        </Card>
+      ) : isMissing ? (
         <Card>
           <CardContent className="flex items-center gap-3 pt-6">
             <FileWarning className="h-5 w-5 text-muted-foreground" />

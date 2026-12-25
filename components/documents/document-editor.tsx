@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { fileActions, FileSource } from "@/hooks/file-source";
+import { APIRequestError } from "@/lib/client-request";
 import { documentSession, emptySession, isDirty } from "@/lib/documents/document-session";
 import { useDraftGuard } from "@/store/draft-guard";
 
@@ -22,6 +23,8 @@ interface DocumentEditorProps {
   onDelete: () => void;
   draftDetails?: (draft: string) => ReactNode;
 }
+
+const errorText = (error: unknown) => error instanceof Error ? error.message : "Request failed";
 
 /** Edits one Document. The parent gives each opened file its own key. */
 export function DocumentEditor({
@@ -40,10 +43,10 @@ export function DocumentEditor({
   const saving = session.saving !== null;
   const { pending, setDirty, leave, stay, discard } = useDraftGuard();
 
-  const content = file.data?.content;
+  const { content, revision } = file.data ?? {};
   useEffect(() => {
-    if (content !== undefined) dispatch({ type: "loaded", content });
-  }, [content]);
+    if (content !== undefined) dispatch({ type: "loaded", content, revision });
+  }, [content, revision]);
 
   useEffect(() => {
     setDirty(dirty);
@@ -52,15 +55,22 @@ export function DocumentEditor({
 
   const edit = useCallback((draft: string) => dispatch({ type: "edited", draft }), []);
 
-  const save = async () => {
+  const save = async (expectedRevision?: string) => {
     const draft = session.draft;
     dispatch({ type: "saveStarted" });
     try {
-      await actions.save(path, draft);
-      dispatch({ type: "saved", content: draft });
+      const saved = await actions.save(path, draft, expectedRevision);
+      dispatch({ type: "saved", content: draft, revision: saved });
     } catch (error) {
-      dispatch({ type: "saveFailed", message: error instanceof Error ? error.message : "Save failed" });
+      if (error instanceof APIRequestError && error.code === "conflict") dispatch({ type: "conflicted" });
+      else dispatch({ type: "saveFailed", message: errorText(error) });
     }
+  };
+
+  const reload = async () => {
+    const { data, error } = await file.refetch();
+    if (data && !error) dispatch({ type: "reloaded", content: data.content, revision: data.revision });
+    else dispatch({ type: "saveFailed", message: `Could not reload: ${errorText(error)}` });
   };
 
   return (
@@ -89,7 +99,7 @@ export function DocumentEditor({
             <Trash2 className="mr-1 h-4 w-4" />
             Delete
           </Button>
-          <Button onClick={save} disabled={!dirty || saving}>
+          <Button onClick={() => void save(session.revision)} disabled={!dirty || saving || session.changedOnDisk}>
             <Save className="mr-1 h-4 w-4" />
             {saving ? "Saving..." : "Save"}
           </Button>
@@ -104,15 +114,20 @@ export function DocumentEditor({
         </Card>
       )}
 
-      {session.changedOnDisk && content !== undefined && (
+      {session.changedOnDisk && (
         <Card className="border-yellow-500">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
             <p role="alert" className="text-sm">
-              This file changed on disk while you were editing. Saving replaces that change.
+              This file changed on disk while you were editing.
             </p>
-            <Button variant="outline" size="sm" onClick={() => dispatch({ type: "reloaded", content })}>
-              Reload
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => void reload()} disabled={saving}>
+                Reload
+              </Button>
+              <Button variant="destructive" size="sm" onClick={() => void save()} disabled={saving}>
+                Overwrite
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}

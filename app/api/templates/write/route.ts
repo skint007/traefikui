@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { writeTemplateFile } from "@/lib/config/yaml-helpers";
+import { templateStore } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 import { requireSession } from "@/lib/require-session";
 
 export async function POST(request: NextRequest) {
@@ -8,7 +9,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { filePath, content } = body;
+    const { filePath, content, ifAbsent, expectedRevision } = body;
 
     if (!filePath || typeof content !== "string") {
       return NextResponse.json(
@@ -17,13 +18,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await writeTemplateFile(filePath, content);
-    return NextResponse.json({ success: true });
+    const { revision } = ifAbsent
+      ? await templateStore.create(filePath, content)
+      : await templateStore.save(filePath, content, { expectedRevision });
+    return NextResponse.json({ success: true, revision });
   } catch (error) {
-    console.error("templates/write failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: "Failed to write template" },
-      { status: 500 }
-    );
+    return errorResponse(error, "write template");
   }
 }

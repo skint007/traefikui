@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requestErrorMessage, requestErrorStatus } from "@/lib/request-deadline";
-import { listConfigFiles } from "@/lib/config/yaml-helpers";
+import { configStore } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 import { proxyToAgent } from "@/lib/server-proxy";
 import { requireSession } from "@/lib/require-session";
 
@@ -16,13 +16,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(data);
     }
 
-    const files = await listConfigFiles();
+    const files = await configStore.list();
     return NextResponse.json(files);
   } catch (error) {
-    console.error("config/list failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: requestErrorMessage(error, "Failed to list config files") },
-      { status: requestErrorStatus(error, 500) }
-    );
+    return errorResponse(error, "list config files");
   }
 }

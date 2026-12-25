@@ -29,13 +29,7 @@ export function useEntrypoints() {
   return useQuery({ ...traefikQueries.entrypoints(activeServerId), ...resourcePollingOptions(pollingInterval) });
 }
 
-export function useOverview() {
-  const pollingInterval = useUIStore((s) => s.pollingInterval);
-  const activeServerId = useUIStore((s) => s.activeServerId);
-  return useQuery({ ...traefikQueries.overview(activeServerId), ...resourcePollingOptions(pollingInterval) });
-}
-
-/** Maps Traefik resource names (e.g. "myrouter@file") to config file paths. */
+/** Which config file defines each Resource. Look files up with findResourceFile. */
 export function useResourceFileMap() {
   const activeServerId = useUIStore((s) => s.activeServerId);
   return useQuery(traefikQueries.resourceMap(activeServerId));

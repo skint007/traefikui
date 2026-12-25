@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readTemplateFile } from "@/lib/config/yaml-helpers";
+import { templateStore } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 import { requireSession } from "@/lib/require-session";
 
 export async function GET(request: NextRequest) {
@@ -15,13 +16,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const data = await readTemplateFile(filePath);
+    const data = await templateStore.read(filePath);
     return NextResponse.json(data);
   } catch (error) {
-    console.error("templates/read failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: "Failed to read template" },
-      { status: 500 }
-    );
+    return errorResponse(error, "read template");
   }
 }

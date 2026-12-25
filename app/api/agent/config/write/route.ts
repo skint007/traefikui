@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAgentAuth } from "@/lib/agent-middleware";
-import { writeConfigFile } from "@/lib/config/yaml-helpers";
+import { configStore } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 
 export async function POST(request: NextRequest) {
   const authError = requireAgentAuth(request);
   if (authError) return authError;
 
   try {
-    const { filePath, content } = await request.json();
+    const { filePath, content, ifAbsent, expectedRevision } = await request.json();
     if (!filePath || typeof content !== "string") {
       return NextResponse.json(
         { error: "Missing 'filePath' or 'content' in request body" },
@@ -15,13 +16,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await writeConfigFile(filePath, content);
-    return NextResponse.json({ success: true });
+    const { revision } = ifAbsent
+      ? await configStore.create(filePath, content)
+      : await configStore.save(filePath, content, { expectedRevision });
+    return NextResponse.json({ success: true, revision });
   } catch (error) {
-    console.error("agent route failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: "Failed to write config file" },
-      { status: 500 }
-    );
+    return errorResponse(error, "write config file");
   }
 }

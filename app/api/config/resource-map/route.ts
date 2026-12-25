@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requestErrorMessage, requestErrorStatus } from "@/lib/request-deadline";
-import { buildResourceFileMap } from "@/lib/config/yaml-helpers";
+import { resourceFiles } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 import { proxyToAgent } from "@/lib/server-proxy";
 import { requireSession } from "@/lib/require-session";
 
@@ -16,13 +16,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(data);
     }
 
-    const map = await buildResourceFileMap();
+    const map = await resourceFiles();
     return NextResponse.json(map);
   } catch (error) {
-    console.error("config/resource-map failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: requestErrorMessage(error, "Failed to build resource map") },
-      { status: requestErrorStatus(error, 500) }
-    );
+    return errorResponse(error, "build resource map");
   }
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requestErrorMessage, requestErrorStatus } from "@/lib/request-deadline";
-import { writeConfigFile } from "@/lib/config/yaml-helpers";
+import { configStore } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
+import { PublicError } from "@/lib/public-error";
 import { proxyToAgent } from "@/lib/server-proxy";
 import { requireSession } from "@/lib/require-session";
 
@@ -10,7 +11,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { filePath, content, serverId } = body;
+    const { filePath, content, serverId, ifAbsent, expectedRevision } = body;
 
     if (!filePath || typeof content !== "string") {
       return NextResponse.json(
@@ -20,21 +21,24 @@ export async function POST(request: NextRequest) {
     }
 
     if (serverId) {
+      if (ifAbsent) {
+        // Older agents ignore ifAbsent and would replace the file.
+        const files = await proxyToAgent<string[]>(serverId, "/config/list", { signal: request.signal });
+        if (files.includes(filePath)) throw new PublicError("exists", `File "${filePath}" already exists`);
+      }
       const data = await proxyToAgent(serverId, "/config/write", {
         signal: request.signal,
         method: "POST",
-        body: { filePath, content },
+        body: { filePath, content, ifAbsent, expectedRevision },
       });
       return NextResponse.json(data);
     }
 
-    await writeConfigFile(filePath, content);
-    return NextResponse.json({ success: true });
+    const { revision } = ifAbsent
+      ? await configStore.create(filePath, content)
+      : await configStore.save(filePath, content, { expectedRevision });
+    return NextResponse.json({ success: true, revision });
   } catch (error) {
-    console.error("config/write failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: requestErrorMessage(error, "Failed to write config file") },
-      { status: requestErrorStatus(error, 500) }
-    );
+    return errorResponse(error, "write config file");
   }
 }

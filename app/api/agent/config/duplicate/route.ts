@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAgentAuth } from "@/lib/agent-middleware";
-import { copyConfigFile } from "@/lib/config/yaml-helpers";
+import { configStore } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 
 export async function POST(request: NextRequest) {
   const authError = requireAgentAuth(request);
@@ -15,13 +16,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await copyConfigFile(sourcePath, destPath);
+    await configStore.copy(sourcePath, destPath);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("agent route failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: "Failed to duplicate config file" },
-      { status: 500 }
-    );
+    return errorResponse(error, "duplicate config file");
   }
 }

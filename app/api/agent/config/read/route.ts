@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAgentAuth } from "@/lib/agent-middleware";
-import { readConfigFile } from "@/lib/config/yaml-helpers";
+import { readConfig } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 
 export async function GET(request: NextRequest) {
   const authError = requireAgentAuth(request);
@@ -15,13 +16,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const data = await readConfigFile(filePath);
+    const data = await readConfig(filePath);
     return NextResponse.json(data);
   } catch (error) {
-    console.error("agent route failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: "Failed to read config file" },
-      { status: 500 }
-    );
+    return errorResponse(error, "read config file");
   }
 }

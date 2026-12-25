@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requestErrorMessage, requestErrorStatus } from "@/lib/request-deadline";
-import { readConfigFile } from "@/lib/config/yaml-helpers";
+import { readConfig } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 import { proxyToAgent } from "@/lib/server-proxy";
 import { requireSession } from "@/lib/require-session";
 
@@ -24,13 +24,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(data);
     }
 
-    const result = await readConfigFile(filePath);
+    const result = await readConfig(filePath);
     return NextResponse.json(result);
   } catch (error) {
-    console.error("config/read failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: requestErrorMessage(error, "Failed to read config file") },
-      { status: requestErrorStatus(error, 500) }
-    );
+    return errorResponse(error, "read config file");
   }
 }

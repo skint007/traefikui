@@ -9,6 +9,7 @@ import {
   ProviderBadge,
   sortByProviderThenName,
 } from "@/components/dashboard/resource-table";
+import { findResourceFile } from "@/lib/config/resource-files";
 import { useUIStore } from "@/store/ui-store";
 import type { TraefikMiddleware } from "@/lib/traefik/types";
 
@@ -86,7 +87,7 @@ export default function MiddlewaresPage() {
                   accessor: (m) => (
                     <ProviderBadge
                       provider={m.provider}
-                      configFile={m.name ? fileMap?.[m.name] : undefined}
+                      configFile={findResourceFile(fileMap, "middleware", m.name)}
                     />
                   ),
                 },

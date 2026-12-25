@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { listTemplateFiles } from "@/lib/config/yaml-helpers";
+import { templateStore } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 import { requireSession } from "@/lib/require-session";
 
 export async function GET() {
@@ -7,13 +8,9 @@ export async function GET() {
   if (session instanceof NextResponse) return session;
 
   try {
-    const files = await listTemplateFiles();
+    const files = await templateStore.list();
     return NextResponse.json(files);
   } catch (error) {
-    console.error("templates/list failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: "Failed to list templates" },
-      { status: 500 }
-    );
+    return errorResponse(error, "list templates");
   }
 }

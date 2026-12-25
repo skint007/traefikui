@@ -51,7 +51,7 @@ providers:
 
 The `api.insecure: true` setting exposes the Traefik API on port 8080 without TLS. This is safe when only accessible from internal Docker networks (not exposed to the internet). TraefikUI connects to this API to read Traefik state.
 
-The `file.directory` should point to the same directory that TraefikUI manages via `CONFIG_DIR`.
+The `file.directory` should point to the same directory that TraefikUI manages via `CONFIG_DIR`. Mount the whole directory into the Traefik container, not single files: saves replace the file, and a single-file mount keeps showing the old one.
 
 ### 2. Master Instance Setup
 
