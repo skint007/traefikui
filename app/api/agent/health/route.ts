@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     status: "ok",
-    version: "1.0.0",
+    version: process.env.NEXT_PUBLIC_APP_VERSION,
     mode: "agent",
   });
 }

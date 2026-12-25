@@ -56,42 +56,12 @@ export async function getRouters(signal?: AbortSignal): Promise<TraefikRouter[]>
   return fetchTraefikList<TraefikRouter>("/http/routers", signal);
 }
 
-export async function getRouter(
-  name: string,
-  signal?: AbortSignal,
-): Promise<TraefikRouter> {
-  return fetchTraefik<TraefikRouter>(
-    `/http/routers/${encodeURIComponent(name)}`,
-    signal,
-  );
-}
-
 export async function getServices(signal?: AbortSignal): Promise<TraefikService[]> {
   return fetchTraefikList<TraefikService>("/http/services", signal);
 }
 
-export async function getService(
-  name: string,
-  signal?: AbortSignal,
-): Promise<TraefikService> {
-  return fetchTraefik<TraefikService>(
-    `/http/services/${encodeURIComponent(name)}`,
-    signal,
-  );
-}
-
 export async function getMiddlewares(signal?: AbortSignal): Promise<TraefikMiddleware[]> {
   return fetchTraefikList<TraefikMiddleware>("/http/middlewares", signal);
-}
-
-export async function getMiddleware(
-  name: string,
-  signal?: AbortSignal,
-): Promise<TraefikMiddleware> {
-  return fetchTraefik<TraefikMiddleware>(
-    `/http/middlewares/${encodeURIComponent(name)}`,
-    signal,
-  );
 }
 
 export async function getEntrypoints(signal?: AbortSignal): Promise<TraefikEntrypoint[]> {
