@@ -1,19 +1,22 @@
 "use client";
 
 import { Route, Server, Layers, Globe } from "lucide-react";
+import { StatusBadge } from "@/components/dashboard/resource-badges";
 import { StatusCard } from "@/components/dashboard/status-card";
 import { useRouters, useServices, useMiddlewares, useEntrypoints } from "@/hooks/use-traefik";
+import { useServerScope } from "@/hooks/use-server-scope";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
 export default function DashboardPage() {
-  const { data: routers, isLoading: loadingRouters, error: routersError } = useRouters();
-  const { data: services, isLoading: loadingServices, error: servicesError } = useServices();
-  const { data: middlewares, isLoading: loadingMiddlewares } = useMiddlewares();
-  const { data: entrypoints, isLoading: loadingEntrypoints } = useEntrypoints();
-
-  const isLoading = loadingRouters || loadingServices || loadingMiddlewares || loadingEntrypoints;
-  const hasError = routersError || servicesError;
+  const { serverId } = useServerScope();
+  const { data: routers, error: routersError } = useRouters();
+  const { data: services, error: servicesError } = useServices();
+  const { data: middlewares, error: middlewaresError } = useMiddlewares();
+  const { data: entrypoints, error: entrypointsError } = useEntrypoints();
+  const error = routersError ?? servicesError ?? middlewaresError ?? entrypointsError;
+  // Each card fills in on its own, so one slow list does not hold back the rest.
+  const count = (list: unknown[] | undefined) => list?.length ?? (error ? "-" : "...");
 
   return (
     <div className="space-y-6">
@@ -24,11 +27,13 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      {hasError && (
+      {error && (
         <Card className="border-destructive">
           <CardContent className="pt-6">
-            <p className="text-sm text-destructive">
-              Unable to connect to Traefik API. Check that TRAEFIK_API_URL is configured correctly.
+            <p role="alert" className="text-sm text-destructive">
+              {error.message}. {serverId
+                ? "Check this server and its agent in Settings."
+                : "Check that TRAEFIK_API_URL points to the Traefik API."}
             </p>
           </CardContent>
         </Card>
@@ -37,7 +42,7 @@ export default function DashboardPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatusCard
           title="Routers"
-          value={isLoading ? "..." : (routers?.length ?? 0)}
+          value={count(routers)}
           description={
             routers
               ? `${routers.filter((r) => r.status === "enabled").length} enabled`
@@ -48,7 +53,7 @@ export default function DashboardPage() {
         />
         <StatusCard
           title="Services"
-          value={isLoading ? "..." : (services?.length ?? 0)}
+          value={count(services)}
           description={
             services
               ? `${services.filter((s) => s.status === "enabled").length} enabled`
@@ -59,13 +64,13 @@ export default function DashboardPage() {
         />
         <StatusCard
           title="Middlewares"
-          value={isLoading ? "..." : (middlewares?.length ?? 0)}
+          value={count(middlewares)}
           icon={Layers}
           variant="default"
         />
         <StatusCard
           title="Entrypoints"
-          value={isLoading ? "..." : (entrypoints?.length ?? 0)}
+          value={count(entrypoints)}
           icon={Globe}
           variant="default"
         />
@@ -77,9 +82,9 @@ export default function DashboardPage() {
             <CardTitle>Recent Routers</CardTitle>
           </CardHeader>
           <CardContent>
-            {loadingRouters ? (
-              <p className="text-sm text-muted-foreground">Loading...</p>
-            ) : !routers?.length ? (
+            {!routers ? (
+              <p className="text-sm text-muted-foreground">{routersError ? "Not available" : "Loading..."}</p>
+            ) : routers.length === 0 ? (
               <p className="text-sm text-muted-foreground">No routers found</p>
             ) : (
               <div className="space-y-3">
@@ -95,13 +100,7 @@ export default function DashboardPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge
-                        variant={
-                          router.status === "enabled" ? "success" : "destructive"
-                        }
-                      >
-                        {router.status}
-                      </Badge>
+                      <StatusBadge status={router.status} />
                       <Badge variant="outline">{router.provider}</Badge>
                     </div>
                   </div>
@@ -116,9 +115,9 @@ export default function DashboardPage() {
             <CardTitle>Entrypoints</CardTitle>
           </CardHeader>
           <CardContent>
-            {loadingEntrypoints ? (
-              <p className="text-sm text-muted-foreground">Loading...</p>
-            ) : !entrypoints?.length ? (
+            {!entrypoints ? (
+              <p className="text-sm text-muted-foreground">{entrypointsError ? "Not available" : "Loading..."}</p>
+            ) : entrypoints.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 No entrypoints found
               </p>

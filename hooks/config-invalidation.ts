@@ -22,8 +22,10 @@ export function invalidateServerConfig(
     batchesByClient.set(queryClient, batches);
   }
   const predicate = ({ queryKey }: { queryKey: readonly unknown[] }) =>
-    (queryKey[0] === "config" || queryKey[0] === "traefik") &&
-    queryKey[queryKey.length - 1] === serverId;
+    // Global Overview shows every server at once.
+    queryKey[0] === "resources" ||
+    ((queryKey[0] === "config" || queryKey[0] === "traefik") &&
+      queryKey[queryKey.length - 1] === serverId);
   const previous = batches.get(serverId);
   if (previous) clearTimeout(previous.timer);
   const deferred = previous ?? Promise.withResolvers<void>();

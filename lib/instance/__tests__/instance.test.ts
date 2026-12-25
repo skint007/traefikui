@@ -15,6 +15,7 @@ let configs: string;
 let servers: Server[] = [];
 let instances: Record<"local" | "agent" | "oldAgent", Instance>;
 let oldAgentPosts: string[];
+let traefikRequests: string[] = [];
 
 const listen = async (server: Server, host: string) => {
   servers.push(server);
@@ -30,6 +31,7 @@ beforeAll(async () => {
   await fs.mkdir(configs);
 
   const traefikPort = await listen(createServer((request, response) => {
+    traefikRequests.push(request.url?.split("?")[0] ?? "");
     if (request.url?.includes("middlewares")) response.writeHead(500).end("internal details");
     else response.end(JSON.stringify([{ name: "app@file" }]));
   }), "127.0.0.1");
@@ -141,6 +143,32 @@ describe.each(["local", "agent"] as const)("%s instance", (kind) => {
     expect(await instance.run("config/resource-map", {})).toEqual({ "router:app@file": "r.yaml" });
     expect(await instance.run("traefik/routers", {})).toEqual([{ name: "app@file" }]);
     await expect(instance.run("traefik/middlewares", {})).rejects.not.toHaveProperty("code", "not-found");
+  });
+});
+
+describe("a shared instance", () => {
+  it("answers many tabs with one Traefik request, until the config changes", async () => {
+    const { sharedInstance } = await import("../shared-instance");
+    traefikRequests = [];
+    // Each tab builds its own instance object. Only the cache is shared.
+    const tabs = Array.from({ length: 5 }, () => sharedInstance("agent").run("traefik/routers", {}));
+    expect(await Promise.all(tabs)).toEqual(Array(5).fill([{ name: "app@file" }]));
+    expect(traefikRequests).toEqual(["/api/http/routers"]);
+    await sharedInstance("agent").run("config/write", { filePath: "x.yaml", content: "a: 1" });
+    await sharedInstance("agent").run("traefik/routers", {});
+    expect(traefikRequests).toHaveLength(2);
+  });
+
+  it("summarizes each kind on its own and hides internal errors", async () => {
+    const { overviewOf } = await import("../shared-instance");
+    expect(await overviewOf("agent", "Agent")).toEqual({
+      serverId: "agent",
+      name: "Agent",
+      router: { data: [{ name: "app@file" }] },
+      service: { data: [{ name: "app@file", detail: "loadbalancer" }] },
+      middleware: { error: "Failed to fetch middlewares" },
+    });
+    expect(await overviewOf("deleted", "Gone")).toMatchObject({ router: { error: "Server not found" } });
   });
 });
 

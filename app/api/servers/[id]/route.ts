@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { server } from "@/lib/db/schema";
 import { eq, and, ne } from "drizzle-orm";
+import { forgetServer } from "@/lib/instance/shared-instance";
 import { requireSession, requireAdmin } from "@/lib/require-session";
 import { validateServerUrl } from "@/lib/validate-url";
 
@@ -85,6 +86,7 @@ export async function PATCH(
     if (isDefault !== undefined) updates.isDefault = isDefault;
 
     await db.update(server).set(updates).where(eq(server.id, id));
+    forgetServer(id);
 
     const updated = await db
       .select()
@@ -127,6 +129,7 @@ export async function DELETE(
     }
 
     await db.delete(server).where(eq(server.id, id));
+    forgetServer(id);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Failed to delete server:", error instanceof Error ? error.message : "unknown error");

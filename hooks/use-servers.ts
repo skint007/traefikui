@@ -36,6 +36,7 @@ export function useCreateServer() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["servers"] });
+      queryClient.invalidateQueries({ queryKey: ["resources"] });
     },
   });
 }
@@ -62,6 +63,7 @@ export function useUpdateServer() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["servers"] });
+      queryClient.invalidateQueries({ queryKey: ["resources"] });
     },
   });
 }
@@ -75,6 +77,7 @@ export function useDeleteServer() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["servers"] });
+      queryClient.invalidateQueries({ queryKey: ["resources"] });
     },
   });
 }
@@ -88,6 +91,7 @@ export function useTestServer() {
       fetchAPI<{ ok: boolean; version?: string; error?: string }>(`/api/servers/${id}/health`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["servers"] });
+      queryClient.invalidateQueries({ queryKey: ["resources"] });
     },
   });
 }
@@ -117,6 +121,7 @@ export function useUpdateLocalInstanceName() {
     },
     onSuccess: (name) => {
       queryClient.setQueryData(["local-instance-name"], name);
+      queryClient.invalidateQueries({ queryKey: ["resources"] });
     },
   });
 }
