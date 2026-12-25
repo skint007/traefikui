@@ -1,6 +1,7 @@
 "use client";
 
 import { useServers, useLocalInstanceName } from "@/hooks/use-servers";
+import { useDraftGuard } from "@/store/draft-guard";
 import { useUIStore } from "@/store/ui-store";
 import {
   Select,
@@ -17,6 +18,7 @@ export function ServerSelector() {
   const { data: localName } = useLocalInstanceName();
   const activeServerId = useUIStore((s) => s.activeServerId);
   const setActiveServerId = useUIStore((s) => s.setActiveServerId);
+  const leave = useDraftGuard((s) => s.leave);
 
   // Don't show selector if no remote servers are configured
   if (!servers?.length) return null;
@@ -25,7 +27,10 @@ export function ServerSelector() {
     <div className="px-4 pt-4 pb-2">
       <Select
         value={activeServerId ?? "local"}
-        onValueChange={(v) => setActiveServerId(v === "local" ? null : v)}
+        onValueChange={(v) => leave(
+          () => setActiveServerId(v === "local" ? null : v),
+          "Discard and switch",
+        )}
       >
         <SelectTrigger className="w-full">
           <div className="flex items-center gap-2">

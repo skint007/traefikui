@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -19,77 +20,50 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useTemplateFiles, useTemplateFile } from "@/hooks/use-templates";
-import { useWriteConfig } from "@/hooks/use-config";
+import { templateFiles, type fileActions } from "@/hooks/file-source";
 import { extractVariables, applyVariables } from "@/lib/config/template-utils";
+import { toYamlFilename } from "@/lib/documents/yaml-filename";
+
+const templates = templateFiles();
 
 interface NewFromTemplateDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onCreated?: (filePath: string) => void;
+  actions: ReturnType<typeof fileActions>;
+  onCreated: (filePath: string) => void;
+  onClose: () => void;
 }
 
-export function NewFromTemplateDialog({
-  open,
-  onOpenChange,
-  onCreated,
-}: NewFromTemplateDialogProps) {
+/** Mount it only while it is needed, so templates load on demand. */
+export function NewFromTemplateDialog({ actions, onCreated, onClose }: NewFromTemplateDialogProps) {
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");
   const [variables, setVariables] = useState<Record<string, string>>({});
 
-  const { data: templateFiles } = useTemplateFiles();
-  const { data: templateData } = useTemplateFile(selectedTemplate);
-  const writeConfig = useWriteConfig();
+  const files = useQuery(templates.list());
+  const template = useQuery({
+    ...templates.file(selectedTemplate ?? ""),
+    enabled: selectedTemplate !== null,
+  });
+  const variableNames = template.data ? extractVariables(template.data.content) : [];
+  const path = toYamlFilename(fileName);
+  const loadError = files.error ?? template.error;
 
-  // Extract variables when template content loads
-  const variableNames = templateData
-    ? extractVariables(templateData.content)
-    : [];
+  const create = useMutation({
+    mutationFn: async (content: string) => {
+      await actions.create(path, content);
+      onCreated(path);
+    },
+    onSuccess: onClose,
+  });
 
-  // Reset variable values when template changes
-  useEffect(() => {
-    if (templateData) {
-      const names = extractVariables(templateData.content);
-      setVariables(
-        Object.fromEntries(names.map((name) => [name, variables[name] ?? ""]))
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [templateData]);
-
-  const handleOpen = (isOpen: boolean) => {
-    if (!isOpen) {
-      setSelectedTemplate(null);
-      setFileName("");
-      setVariables({});
-      writeConfig.reset();
-    }
-    onOpenChange(isOpen);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!templateData || !fileName.trim()) return;
-
-    const content = applyVariables(templateData.content, variables);
-    const filePath = fileName.trim().match(/\.(yaml|yml)$/)
-      ? fileName.trim()
-      : `${fileName.trim()}.yaml`;
-
-    writeConfig.mutate(
-      { filePath, content },
-      {
-        onSuccess: () => {
-          onCreated?.(filePath);
-          handleOpen(false);
-        },
-      }
-    );
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!template.data || !path || create.isPending) return;
+    const values = Object.fromEntries(variableNames.map((name) => [name, variables[name] ?? ""]));
+    create.mutate(applyVariables(template.data.content, values));
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpen}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[80vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>New from Template</DialogTitle>
@@ -100,22 +74,27 @@ export function NewFromTemplateDialog({
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Template</Label>
+              <Label htmlFor="template">Template</Label>
               <Select
                 value={selectedTemplate ?? ""}
                 onValueChange={(v) => setSelectedTemplate(v || null)}
               >
-                <SelectTrigger>
+                <SelectTrigger id="template">
                   <SelectValue placeholder="Select a template..." />
                 </SelectTrigger>
                 <SelectContent>
-                  {templateFiles?.map((file) => (
+                  {files.data?.map((file) => (
                     <SelectItem key={file} value={file}>
                       {file}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {files.data?.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  No templates yet. Add one on the Templates page.
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -152,27 +131,18 @@ export function NewFromTemplateDialog({
               </div>
             )}
 
-            {writeConfig.isError && (
-              <p className="text-sm text-destructive">
-                {writeConfig.error.message}
+            {(loadError ?? create.error) && (
+              <p role="alert" className="text-sm text-destructive">
+                {(loadError ?? create.error)?.message}
               </p>
             )}
           </div>
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => handleOpen(false)}
-            >
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={
-                !selectedTemplate || !fileName.trim() || writeConfig.isPending
-              }
-            >
-              {writeConfig.isPending ? "Creating..." : "Create"}
+            <Button type="submit" disabled={!template.data || !path || create.isPending}>
+              {create.isPending ? "Creating..." : "Create"}
             </Button>
           </DialogFooter>
         </form>

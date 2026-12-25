@@ -1,6 +1,8 @@
 "use client";
 
-import { useConfigFile } from "@/hooks/use-config";
+import { useQuery } from "@tanstack/react-query";
+import { configFiles } from "@/hooks/file-source";
+import { useUIStore } from "@/store/ui-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Shield, FileWarning } from "lucide-react";
@@ -21,7 +23,8 @@ interface CertConfig {
 }
 
 export default function CertificatesPage() {
-  const { data, isLoading, error } = useConfigFile("certificates.yaml");
+  const activeServerId = useUIStore((s) => s.activeServerId);
+  const { data, isLoading, error } = useQuery(configFiles(activeServerId).file("certificates.yaml"));
 
   const certConfig = data?.parsed as CertConfig | undefined;
   const certificates = certConfig?.tls?.certificates ?? [];
