@@ -7,13 +7,14 @@ import {
   useCreateServer,
   useUpdateServer,
   useDeleteServer,
-  useServerHealth,
+  useTestServer,
   useLocalInstanceName,
   useUpdateLocalInstanceName,
 } from "@/hooks/use-servers";
 import { useSession } from "@/lib/auth-client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -78,7 +79,6 @@ export default function SettingsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState<ServerFormData>(emptyForm);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [testingId, setTestingId] = useState<string | null>(null);
 
   const [registrationEnabled, setRegistrationEnabled] = useState<boolean | null>(null);
   const [registrationLoading, setRegistrationLoading] = useState(true);
@@ -186,13 +186,6 @@ export default function SettingsPage() {
         onSuccess: () => setShowForm(false),
       });
     }
-  };
-
-  const handleDelete = () => {
-    if (!deleteId) return;
-    deleteServer.mutate(deleteId, {
-      onSuccess: () => setDeleteId(null),
-    });
   };
 
   const mutationError = editingId
@@ -412,9 +405,6 @@ export default function SettingsPage() {
                 <ServerRow
                   key={srv.id}
                   server={srv}
-                  isTesting={testingId === srv.id}
-                  onTest={() => setTestingId(srv.id)}
-                  onTestDone={() => setTestingId(null)}
                   onEdit={isAdmin ? () => handleOpenEdit(srv) : undefined}
                   onDelete={isAdmin ? () => setDeleteId(srv.id) : undefined}
                 />
@@ -513,47 +503,22 @@ export default function SettingsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={!!deleteId}
-        onOpenChange={(open) => !open && setDeleteId(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Server</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to remove this server connection? This will
-              not affect the remote server itself.
-            </DialogDescription>
-          </DialogHeader>
-          {deleteServer.isError && (
-            <p className="text-sm text-destructive">
-              {deleteServer.error.message}
-            </p>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteId(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDelete}
-              disabled={deleteServer.isPending}
-            >
-              {deleteServer.isPending ? "Deleting..." : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {deleteId && (
+        <ConfirmDialog
+          title="Delete Server"
+          description="Are you sure you want to remove this server connection? This will not affect the remote server itself."
+          confirmLabel="Delete"
+          pendingLabel="Deleting..."
+          onConfirm={async () => { await deleteServer.mutateAsync(deleteId); }}
+          onClose={() => setDeleteId(null)}
+        />
+      )}
     </div>
   );
 }
 
 function ServerRow({
   server,
-  isTesting,
-  onTest,
-  onTestDone,
   onEdit,
   onDelete,
 }: {
@@ -565,9 +530,6 @@ function ServerRow({
     isDefault: boolean;
     lastSeen: string | null;
   };
-  isTesting: boolean;
-  onTest: () => void;
-  onTestDone: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
@@ -588,14 +550,9 @@ function ServerRow({
         </div>
       </div>
       <div className="flex items-center gap-1">
-        <TestConnectionButton
-          serverId={server.id}
-          isTesting={isTesting}
-          onTest={onTest}
-          onDone={onTestDone}
-        />
+        <TestConnectionButton serverId={server.id} />
         {onEdit && (
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onEdit}>
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onEdit} aria-label={`Edit ${server.name}`}>
             <Pencil className="h-3.5 w-3.5" />
           </Button>
         )}
@@ -605,6 +562,7 @@ function ServerRow({
             size="icon"
             className="h-8 w-8 text-destructive hover:text-destructive"
             onClick={onDelete}
+            aria-label={`Delete ${server.name}`}
           >
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
@@ -614,47 +572,29 @@ function ServerRow({
   );
 }
 
-function TestConnectionButton({
-  serverId,
-  isTesting,
-  onTest,
-  onDone,
-}: {
-  serverId: string;
-  isTesting: boolean;
-  onTest: () => void;
-  onDone: () => void;
-}) {
-  const { data, isLoading, refetch } = useServerHealth(
-    isTesting ? serverId : null
-  );
-
-  const handleClick = async () => {
-    onTest();
-    await refetch();
-    setTimeout(onDone, 3000);
-  };
+function TestConnectionButton({ serverId }: { serverId: string }) {
+  const test = useTestServer();
+  const failure = test.error?.message ?? (test.data?.ok === false ? test.data.error : undefined);
 
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="h-8 text-xs"
-      onClick={handleClick}
-      disabled={isLoading}
-    >
-      {isLoading ? (
-        "Testing..."
-      ) : isTesting && data ? (
-        data.ok ? (
-          <span className="text-green-600">Connected</span>
-        ) : (
-          <span className="text-red-600">Failed</span>
-        )
-      ) : (
-        "Test"
-      )}
-    </Button>
+    <div className="flex items-center gap-2 text-xs">
+      <span role="status">
+        {test.isPending ? null : failure ? (
+          <span className="text-destructive">Failed: {failure}</span>
+        ) : test.data ? (
+          <span className="text-green-500">Connected</span>
+        ) : null}
+      </span>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-8 text-xs"
+        onClick={() => test.mutate(serverId)}
+        disabled={test.isPending}
+      >
+        {test.isPending ? "Testing..." : "Test"}
+      </Button>
+    </div>
   );
 }
 

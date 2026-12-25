@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { WithServerScope } from "@/hooks/use-server-scope";
 import { useUIStore } from "@/store/ui-store";
 import { signOut } from "@/lib/auth-client";
 import { ServerSelector } from "./server-selector";
@@ -34,7 +35,8 @@ const navItems = [
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { sidebarOpen, toggleSidebar } = useUIStore();
+  const sidebarOpen = useUIStore((s) => s.sidebarOpen);
+  const toggleSidebar = useUIStore((s) => s.toggleSidebar);
 
   return (
     <>
@@ -58,7 +60,7 @@ export function Sidebar() {
             TraefikUI
           </span>
         </div>
-        <ServerSelector />
+        <WithServerScope><ServerSelector /></WithServerScope>
         <nav className="flex-1 space-y-1 p-4">
           {navItems.map((item) => {
             const Icon = item.icon;
