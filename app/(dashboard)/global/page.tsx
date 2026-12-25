@@ -2,33 +2,23 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  Search,
-  Route,
-  Server,
-  Layers,
-  Globe,
-  X,
-} from "lucide-react";
+import { Route, Server, Layers, Globe } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { StatusCard } from "@/components/dashboard/status-card";
-import { StatusBadge } from "@/components/dashboard/resource-table";
-import {
-  TablePagination,
-  useTablePagination,
-} from "@/components/dashboard/table-pagination";
+import { DataTable, SearchInput, type Column } from "@/components/dashboard/data-table";
+import { ProviderBadge, StatusBadge } from "@/components/dashboard/resource-badges";
 import {
   useAllServersResources,
   type GlobalResource,
-  type ResourceType,
 } from "@/hooks/use-all-servers";
+import type { ResourceKind } from "@/lib/config/resource-files";
+import { compareText } from "@/lib/traefik/resources";
 import { useUIStore } from "@/store/ui-store";
 
 const TYPE_CONFIG: Record<
-  ResourceType,
+  ResourceKind,
   { label: string; icon: typeof Route; color: string; page: string }
 > = {
   router: {
@@ -51,7 +41,7 @@ const TYPE_CONFIG: Record<
   },
 };
 
-function TypeBadge({ type }: { type: ResourceType }) {
+function TypeBadge({ type }: { type: ResourceKind }) {
   const config = TYPE_CONFIG[type];
   const Icon = config.icon;
   return (
@@ -71,7 +61,7 @@ function ServerBadge({ name }: { name: string }) {
   );
 }
 
-type FilterType = ResourceType | "all";
+type FilterType = ResourceKind | "all";
 
 export default function GlobalOverviewPage() {
   const { resources, serverCounts, isLoading } = useAllServersResources();
@@ -80,37 +70,21 @@ export default function GlobalOverviewPage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<FilterType>("all");
 
+  // Sort once per refresh. Filtering keeps the order, so typing stays cheap.
+  const sorted = useMemo(() => [...resources].sort((a, b) =>
+    compareText(a.serverName, b.serverName) ||
+    compareText(a.type, b.type) ||
+    compareText(a.name, b.name)
+  ), [resources]);
+
   const filtered = useMemo(() => {
-    let list = resources;
-
-    if (typeFilter !== "all") {
-      list = list.filter((r) => r.type === typeFilter);
-    }
-
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (r) =>
-          r.name.toLowerCase().includes(q) ||
-          r.detail?.toLowerCase().includes(q) ||
-          r.serverName.toLowerCase().includes(q) ||
-          r.provider?.toLowerCase().includes(q)
-      );
-    }
-
-    // Sort by server name, then type, then resource name
-    return [...list].sort((a, b) => {
-      const cmpServer = a.serverName.localeCompare(b.serverName);
-      if (cmpServer !== 0) return cmpServer;
-      const cmpType = a.type.localeCompare(b.type);
-      if (cmpType !== 0) return cmpType;
-      return a.name.localeCompare(b.name);
-    });
-  }, [resources, search, typeFilter]);
-  const pagination = useTablePagination(
-    filtered,
-    JSON.stringify([search, typeFilter])
-  );
+    const query = search.trim().toLowerCase();
+    return sorted.filter((r) =>
+      (typeFilter === "all" || r.type === typeFilter) &&
+      (!query || [r.name, r.detail, r.serverName, r.provider]
+        .some((text) => text?.toLowerCase().includes(query)))
+    );
+  }, [sorted, search, typeFilter]);
 
   const totalRouters = Object.values(serverCounts).reduce(
     (sum, c) => sum + c.routers,
@@ -126,9 +100,33 @@ export default function GlobalOverviewPage() {
   );
   const totalServers = Object.keys(serverCounts).length;
 
-  function handleJump(resource: GlobalResource) {
-    setActiveServerId(resource.serverId);
-  }
+  const columns: Column<GlobalResource>[] = [
+    { header: "Name", accessor: (r) => r.name, className: "font-medium" },
+    { header: "Type", accessor: (r) => <TypeBadge type={r.type} /> },
+    { header: "Instance", accessor: (r) => <ServerBadge name={r.serverName} /> },
+    {
+      header: "Detail",
+      accessor: (r) => r.detail && (
+        <code className="block max-w-[300px] truncate rounded bg-muted px-1.5 py-0.5 text-xs">
+          {r.detail}
+        </code>
+      ),
+    },
+    { header: "Status", accessor: (r) => <StatusBadge status={r.status} /> },
+    { header: "Provider", accessor: (r) => <ProviderBadge provider={r.provider} /> },
+    {
+      header: "Action",
+      accessor: (r) => (
+        <Link
+          href={`${TYPE_CONFIG[r.type].page}?search=${encodeURIComponent(r.name)}`}
+          onClick={() => setActiveServerId(r.serverId)}
+          className="text-xs text-primary hover:underline"
+        >
+          View
+        </Link>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -216,26 +214,12 @@ export default function GlobalOverviewPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search by name, rule, server, or provider..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
-              {search && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2"
-                  aria-label="Clear search"
-                  onClick={() => setSearch("")}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </Button>
-              )}
-            </div>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search by name, rule, server, or provider..."
+              className="flex-1"
+            />
             <div className="flex flex-wrap gap-1.5">
               {(["all", "router", "service", "middleware"] as const).map(
                 (t) => (
@@ -259,89 +243,16 @@ export default function GlobalOverviewPage() {
               : `${filtered.length} result${filtered.length !== 1 ? "s" : ""}${search || typeFilter !== "all" ? " found" : " total"}`}
           </p>
 
-          {!isLoading && filtered.length > 0 && <TablePagination {...pagination} />}
-
-          {/* Results table */}
-          {isLoading ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">
-              Loading resources from all instances...
-            </p>
-          ) : filtered.length === 0 ? (
-            <div className="flex h-32 items-center justify-center text-muted-foreground">
-              {search || typeFilter !== "all"
+          {!isLoading && (
+            <DataTable
+              rows={filtered}
+              columns={columns}
+              getRowKey={(r) => JSON.stringify([r.serverId, r.type, r.provider, r.name])}
+              resetKey={JSON.stringify([search, typeFilter])}
+              emptyMessage={search || typeFilter !== "all"
                 ? "No matching resources found"
                 : "No resources found across any instance"}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                      Name
-                    </th>
-                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                      Type
-                    </th>
-                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                      Instance
-                    </th>
-                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                      Detail
-                    </th>
-                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                      Status
-                    </th>
-                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                      Provider
-                    </th>
-                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pagination.rows.map((r) => (
-                    <tr
-                      key={JSON.stringify([r.serverId, r.type, r.provider, r.name])}
-                      className="border-b transition-colors hover:bg-muted/50"
-                    >
-                      <td className="px-4 py-3 font-medium">{r.name}</td>
-                      <td className="px-4 py-3">
-                        <TypeBadge type={r.type} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <ServerBadge name={r.serverName} />
-                      </td>
-                      <td className="px-4 py-3">
-                        {r.detail && (
-                          <code className="text-xs bg-muted px-1.5 py-0.5 rounded max-w-[300px] truncate block">
-                            {r.detail}
-                          </code>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={r.status} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant="outline" className="text-xs">
-                          {r.provider ?? "unknown"}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Link
-                          href={`${TYPE_CONFIG[r.type].page}?search=${encodeURIComponent(r.name)}`}
-                          onClick={() => handleJump(r)}
-                          className="text-xs text-primary hover:underline"
-                        >
-                          View
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            />
           )}
         </CardContent>
       </Card>

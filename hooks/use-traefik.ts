@@ -29,9 +29,3 @@ export function useEntrypoints() {
   const { serverId } = useServerScope();
   return useQuery({ ...traefikQueries.entrypoints(serverId), ...resourcePollingOptions(pollingInterval) });
 }
-
-/** Which config file defines each Resource. Look files up with findResourceFile. */
-export function useResourceFileMap() {
-  const { serverId } = useServerScope();
-  return useQuery(traefikQueries.resourceMap(serverId));
-}
