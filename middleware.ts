@@ -6,6 +6,9 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isAgentMode = process.env.TRAEFIKUI_MODE === "agent";
 
+  // Container healthchecks have no credentials in either mode.
+  if (pathname === "/api/live") return NextResponse.next();
+
   // Agent mode: only allow /api/agent/* routes
   if (isAgentMode) {
     if (pathname.startsWith("/api/agent/")) {
