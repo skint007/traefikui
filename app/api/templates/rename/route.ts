@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { renameTemplateFile } from "@/lib/config/yaml-helpers";
+import { templateStore } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 import { requireSession } from "@/lib/require-session";
 
 export async function POST(request: NextRequest) {
@@ -17,13 +18,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await renameTemplateFile(oldPath, newPath);
+    await templateStore.move(oldPath, newPath);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("templates/rename failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: "Failed to rename template file" },
-      { status: 500 }
-    );
+    return errorResponse(error, "rename template file");
   }
 }

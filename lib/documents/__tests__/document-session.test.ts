@@ -70,6 +70,31 @@ describe("document session", () => {
     expect(isDirty(session)).toBe(false);
   });
 
+  it("saves against the version the draft started from, not a newer one on disk", () => {
+    const session = after(
+      { type: "loaded", content: "a: 1", revision: "r1" },
+      edited("a: 2"),
+      { type: "loaded", content: "a: 9", revision: "r9" },
+    );
+    expect(session.revision).toBe("r1");
+  });
+
+  it("keeps the draft when a save is refused, and moves on once it is forced", () => {
+    const refused = after(
+      { type: "loaded", content: "a: 1", revision: "r1" },
+      edited("a: 2"),
+      { type: "saveStarted" },
+      { type: "conflicted" },
+    );
+    expect(refused).toMatchObject({ draft: "a: 2", saving: null, changedOnDisk: true });
+    const forced = documentSession(
+      documentSession(refused, { type: "saveStarted" }),
+      { type: "saved", content: "a: 2", revision: "r2" },
+    );
+    expect(forced).toMatchObject({ revision: "r2", changedOnDisk: false });
+    expect(isDirty(forced)).toBe(false);
+  });
+
   it("does not mistake its own save, seen early through a refetch, for an outside change", () => {
     const session = after(loaded("a: 1"), edited("a: 2"), { type: "saveStarted" }, edited("a: 3"), loaded("a: 2"));
     expect(session.changedOnDisk).toBe(false);

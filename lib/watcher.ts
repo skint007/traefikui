@@ -30,6 +30,8 @@ class ConfigWatcher {
   private open(): Promise<void> {
     const watcher = watch(this.configDir, {
       ignoreInitial: true,
+      // Saves briefly create a temporary file beside the real one.
+      ignored: (file) => file.endsWith(".tmp"),
       persistent: true,
       awaitWriteFinish: {
         stabilityThreshold: 300,

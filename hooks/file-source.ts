@@ -4,8 +4,11 @@ import { invalidateServerConfig } from "@/hooks/config-invalidation";
 
 export interface YamlFile {
   content: string;
-  /** Config files only. */
+  /** Older agents do not send one. */
+  revision?: string;
+  /** Config files only. Absent when the YAML is broken. */
   parsed?: unknown;
+  invalid?: boolean;
 }
 
 const filesQuery = (queryKey: readonly unknown[], url: string) => queryOptions({
@@ -26,13 +29,13 @@ const fileQuery = (queryKey: readonly unknown[], url: string) => queryOptions({
 export interface FileSource {
   list(): ReturnType<typeof filesQuery>;
   file(path: string): ReturnType<typeof fileQuery>;
-  post(operation: string, body: Record<string, string>): Promise<unknown>;
+  post(operation: string, body: Record<string, unknown>): Promise<{ revision?: string }>;
   /** Refetches whatever a change to these files affects. */
   refresh(client: QueryClient): Promise<void>;
 }
 
 function postJSON(url: string, body: unknown) {
-  return fetchAPI(url, {
+  return fetchAPI<{ revision?: string }>(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -77,23 +80,24 @@ export function fileActions(client: QueryClient, source: FileSource) {
     // A failed refetch is reported by the query that needed it.
     void source.refresh(client).catch(() => undefined);
   };
-  const setContent = async (path: string, content: string) => {
+  const write = async (path: string, content: string, options: Record<string, unknown>) => {
+    const { revision } = await source.post("write", { filePath: path, content, ...options });
     const { queryKey } = source.file(path);
     // A read that started before the save would otherwise restore the old text.
     await client.cancelQueries({ queryKey, exact: true });
-    client.setQueryData(queryKey, (file) => ({ ...file, content }));
+    client.setQueryData(queryKey, (file) => ({ ...file, content, revision }));
+    refresh();
+    return revision;
   };
 
   return {
-    async save(path: string, content: string) {
-      await source.post("write", { filePath: path, content });
-      await setContent(path, content);
-      refresh();
+    /** With a revision, fails with code "conflict" if the file is no longer that revision. */
+    save(path: string, content: string, expectedRevision?: string) {
+      return write(path, content, { expectedRevision });
     },
+    /** Fails with code "exists" instead of replacing a file. */
     async create(path: string, content: string) {
-      await source.post("write", { filePath: path, content });
-      await setContent(path, content);
-      refresh();
+      await write(path, content, { ifAbsent: true });
     },
     async rename(oldPath: string, newPath: string) {
       await source.post("rename", { oldPath, newPath });

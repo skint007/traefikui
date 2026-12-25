@@ -10,6 +10,7 @@ import {
   sortByProviderThenName,
 } from "@/components/dashboard/resource-table";
 import { Badge } from "@/components/ui/badge";
+import { findResourceFile } from "@/lib/config/resource-files";
 import { useUIStore } from "@/store/ui-store";
 import type { TraefikService } from "@/lib/traefik/types";
 
@@ -96,7 +97,7 @@ export default function ServicesPage() {
                   accessor: (s) => (
                     <ProviderBadge
                       provider={s.provider}
-                      configFile={s.name ? fileMap?.[s.name] : undefined}
+                      configFile={findResourceFile(fileMap, "service", s.name)}
                     />
                   ),
                 },

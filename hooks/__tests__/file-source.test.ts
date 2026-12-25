@@ -5,7 +5,7 @@ import { configFiles, fileActions, templateFiles } from "@/hooks/file-source";
 let client: QueryClient;
 let disk: Map<string, string>;
 let posts: { path: string; body: Record<string, unknown> }[];
-let failWith: { status: number; error: string } | null;
+let failWith: { status: number; error: string; code?: string } | null;
 
 // A small in-memory server behind the browser's real HTTP calls.
 beforeEach(() => {
@@ -16,7 +16,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://ui");
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-    if (failWith) return reply({ error: failWith.error }, failWith.status);
+    if (failWith) return reply({ error: failWith.error, code: failWith.code }, failWith.status);
     if (init?.method === "POST") {
       const body = JSON.parse(String(init.body));
       posts.push({ path: url.pathname, body });
@@ -26,7 +26,7 @@ beforeEach(() => {
         disk.set(body.newPath, disk.get(body.oldPath)!);
         disk.delete(body.oldPath);
       }
-      return reply({ success: true });
+      return reply({ success: true, revision: "r2" });
     }
     if (url.pathname.endsWith("/list")) return reply([...disk.keys()]);
     const content = disk.get(url.searchParams.get("path") ?? "");
@@ -48,6 +48,23 @@ describe.each([
   it("sends a save to the instance the source was made for", async () => {
     await fileActions(client, makeSource()).save("app.yml", "new: 2");
     expect(posts).toEqual([{ path: `${base}/write`, body: { filePath: "app.yml", content: "new: 2", ...target } }]);
+  });
+
+  it("saves against a revision, and remembers the one it gets back", async () => {
+    const source = makeSource();
+    expect(await fileActions(client, source).save("app.yml", "new: 2", "r1")).toBe("r2");
+    expect(posts[0].body.expectedRevision).toBe("r1");
+    expect(client.getQueryData(source.file("app.yml").queryKey)?.revision).toBe("r2");
+  });
+
+  it("creates without permission to replace, and says why it failed", async () => {
+    const actions = fileActions(client, makeSource());
+    await actions.create("web.yml", "a: 1");
+    expect(posts[0].body.ifAbsent).toBe(true);
+    failWith = { status: 409, error: 'File "web.yml" already exists', code: "exists" };
+    await expect(actions.create("web.yml", "a: 1")).rejects.toMatchObject({
+      code: "exists", message: 'File "web.yml" already exists',
+    });
   });
 
   it("finishes a save without waiting for a refetch, and shows the saved text at once", async () => {

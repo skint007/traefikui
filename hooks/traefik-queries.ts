@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { fetchAPI, resourceRetryOptions } from "@/lib/client-request";
+import type { ResourceFileMap } from "@/lib/config/resource-files";
 import type {
   TraefikRouter,
   TraefikService,
@@ -45,6 +46,6 @@ export const traefikQueries = {
   resourceMap: (serverId: string | null) => queryOptions({
     ...resourceRetryOptions,
     queryKey: ["config", "resource-map", serverId],
-    queryFn: ({ signal }) => fetchAPI<Record<string, string>>(withServerId("/api/config/resource-map", serverId), { signal }),
+    queryFn: ({ signal }) => fetchAPI<ResourceFileMap>(withServerId("/api/config/resource-map", serverId), { signal }),
   }),
 };

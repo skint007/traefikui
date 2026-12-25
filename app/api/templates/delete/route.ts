@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deleteTemplateFile } from "@/lib/config/yaml-helpers";
+import { templateStore } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 import { requireSession } from "@/lib/require-session";
 
 export async function POST(request: NextRequest) {
@@ -17,13 +18,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await deleteTemplateFile(filePath);
+    await templateStore.remove(filePath);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("templates/delete failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: "Failed to delete template" },
-      { status: 500 }
-    );
+    return errorResponse(error, "delete template");
   }
 }

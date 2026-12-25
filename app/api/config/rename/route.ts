@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requestErrorMessage, requestErrorStatus } from "@/lib/request-deadline";
-import { renameConfigFile } from "@/lib/config/yaml-helpers";
+import { configStore } from "@/lib/config/stores";
+import { errorResponse } from "@/lib/error-response";
 import { proxyToAgent } from "@/lib/server-proxy";
 import { requireSession } from "@/lib/require-session";
 
@@ -28,13 +28,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(data);
     }
 
-    await renameConfigFile(oldPath, newPath);
+    await configStore.move(oldPath, newPath);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("config/rename failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json(
-      { error: requestErrorMessage(error, "Failed to rename config file") },
-      { status: requestErrorStatus(error, 500) }
-    );
+    return errorResponse(error, "rename config file");
   }
 }

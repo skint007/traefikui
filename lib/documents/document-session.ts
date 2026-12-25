@@ -2,6 +2,8 @@
 export interface DocumentSession {
   /** The file as last loaded or saved. Null until the first load succeeds. */
   baseline: string | null;
+  /** The revision of the baseline, when the Instance reports one. */
+  revision?: string;
   draft: string;
   /** The text of the save in flight. */
   saving: string | null;
@@ -11,13 +13,15 @@ export interface DocumentSession {
 }
 
 export type DocumentEvent =
-  | { type: "loaded"; content: string }
+  | { type: "loaded"; content: string; revision?: string }
   | { type: "edited"; draft: string }
   | { type: "saveStarted" }
-  | { type: "saved"; content: string }
+  | { type: "saved"; content: string; revision?: string }
   | { type: "saveFailed"; message: string }
+  /** The save was refused because the file is no longer the baseline. */
+  | { type: "conflicted" }
   /** The user chose the disk version over their draft. */
-  | { type: "reloaded"; content: string };
+  | { type: "reloaded"; content: string; revision?: string };
 
 export const emptySession: DocumentSession = {
   baseline: null,
@@ -34,14 +38,14 @@ export function isDirty(session: DocumentSession): boolean {
 export function documentSession(session: DocumentSession, event: DocumentEvent): DocumentSession {
   switch (event.type) {
     case "loaded": {
-      const { content } = event;
+      const { content, revision } = event;
       if (!isDirty(session)) {
-        return { ...session, baseline: content, draft: content, changedOnDisk: false };
+        return { ...session, baseline: content, revision, draft: content, changedOnDisk: false };
       }
       if (content === session.baseline) return { ...session, changedOnDisk: false };
       // A refetch can see our own save before its response arrives.
       if (content === session.saving || content === session.draft) {
-        return { ...session, baseline: content, changedOnDisk: false };
+        return { ...session, baseline: content, revision, changedOnDisk: false };
       }
       return { ...session, changedOnDisk: true };
     }
@@ -51,10 +55,12 @@ export function documentSession(session: DocumentSession, event: DocumentEvent):
     case "saveStarted":
       return { ...session, saving: session.draft, saveError: null };
     case "saved":
-      return { ...session, baseline: event.content, saving: null, saveError: null, changedOnDisk: false };
+      return { ...session, baseline: event.content, revision: event.revision, saving: null, saveError: null, changedOnDisk: false };
     case "saveFailed":
       return { ...session, saving: null, saveError: event.message };
+    case "conflicted":
+      return { ...session, saving: null, changedOnDisk: true };
     case "reloaded":
-      return { ...emptySession, baseline: event.content, draft: event.content };
+      return { ...emptySession, baseline: event.content, revision: event.revision, draft: event.content };
   }
 }
