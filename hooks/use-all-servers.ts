@@ -13,14 +13,14 @@ import type {
   TraefikMiddleware,
 } from "@/lib/traefik/types";
 
+import type { ResourceKind } from "@/lib/config/resource-files";
+import { middlewareType } from "@/lib/traefik/resources";
 import { traefikQueries } from "@/hooks/traefik-queries";
 import { resourcePollingOptions } from "@/hooks/refresh-policy";
 
-export type ResourceType = "router" | "service" | "middleware";
-
 export interface GlobalResource {
   name: string;
-  type: ResourceType;
+  type: ResourceKind;
   status?: string;
   provider?: string;
   serverName: string;
@@ -104,7 +104,7 @@ function middlewaresToGlobal(
     provider: m.provider,
     serverName: server.name,
     serverId: server.id,
-    detail: m.type,
+    detail: middlewareType(m),
   }));
 }
 
