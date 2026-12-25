@@ -11,7 +11,7 @@ export async function getServerById(serverId: string) {
     .from(server)
     .where(eq(server.id, serverId))
     .get();
-  if (!result) throw new Error("Server not found");
+  if (!result) throw new PublicError("not-found", "Server not found");
   return result;
 }
 

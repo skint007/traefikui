@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { configFiles } from "@/hooks/file-source";
 import { APIRequestError } from "@/lib/client-request";
-import { useUIStore } from "@/store/ui-store";
+import { useServerScope } from "@/hooks/use-server-scope";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Shield, FileWarning } from "lucide-react";
@@ -24,8 +24,8 @@ interface CertConfig {
 }
 
 export default function CertificatesPage() {
-  const activeServerId = useUIStore((s) => s.activeServerId);
-  const { data, isLoading, error } = useQuery(configFiles(activeServerId).file("certificates.yaml"));
+  const { serverId } = useServerScope();
+  const { data, isLoading, error } = useQuery(configFiles(serverId).file("certificates.yaml"));
 
   const isMissing = error instanceof APIRequestError && error.code === "not-found";
   const certConfig = data?.parsed as CertConfig | undefined;

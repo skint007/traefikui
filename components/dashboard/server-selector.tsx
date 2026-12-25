@@ -1,6 +1,7 @@
 "use client";
 
 import { useServers, useLocalInstanceName } from "@/hooks/use-servers";
+import { useServerScope } from "@/hooks/use-server-scope";
 import { useDraftGuard } from "@/store/draft-guard";
 import { useUIStore } from "@/store/ui-store";
 import {
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils";
 export function ServerSelector() {
   const { data: servers } = useServers();
   const { data: localName } = useLocalInstanceName();
-  const activeServerId = useUIStore((s) => s.activeServerId);
+  const { serverId } = useServerScope();
   const setActiveServerId = useUIStore((s) => s.setActiveServerId);
   const leave = useDraftGuard((s) => s.leave);
 
@@ -26,7 +27,7 @@ export function ServerSelector() {
   return (
     <div className="px-4 pt-4 pb-2">
       <Select
-        value={activeServerId ?? "local"}
+        value={serverId ?? "local"}
         onValueChange={(v) => leave(
           () => setActiveServerId(v === "local" ? null : v),
           "Discard and switch",

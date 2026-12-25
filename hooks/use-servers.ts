@@ -23,15 +23,6 @@ export function useServers() {
   });
 }
 
-export function useServer(id: string | null) {
-  return useQuery<Server>({
-    ...resourceRetryOptions,
-    queryKey: ["servers", id],
-    queryFn: ({ signal }) => fetchAPI(`/api/servers/${id}`, { signal }),
-    enabled: !!id,
-  });
-}
-
 export function useCreateServer() {
   const queryClient = useQueryClient();
 
@@ -88,13 +79,16 @@ export function useDeleteServer() {
   });
 }
 
-export function useServerHealth(id: string | null) {
-  return useQuery<{ ok: boolean; version?: string; error?: string }>({
-    ...resourceRetryOptions,
-    queryKey: ["servers", id, "health"],
-    queryFn: ({ signal }) => fetchAPI(`/api/servers/${id}/health`, { signal }),
-    enabled: !!id,
-    refetchInterval: 30000,
+/** Contacts the server's agent once. The result also updates the stored status. */
+export function useTestServer() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) =>
+      fetchAPI<{ ok: boolean; version?: string; error?: string }>(`/api/servers/${id}/health`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["servers"] });
+    },
   });
 }
 

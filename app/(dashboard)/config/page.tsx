@@ -6,12 +6,9 @@ import { FilePlus } from "lucide-react";
 import { NewFromTemplateDialog } from "@/components/config/new-from-template-dialog";
 import { YamlWorkspace } from "@/components/documents/yaml-workspace";
 import { configFiles } from "@/hooks/file-source";
-import { useHydrated } from "@/hooks/use-hydrated";
-import { useUIStore } from "@/store/ui-store";
+import { useServerScope } from "@/hooks/use-server-scope";
 
 export default function ConfigPage() {
-  const hydrated = useHydrated();
-
   return (
     <div className="space-y-6">
       <div>
@@ -20,15 +17,14 @@ export default function ConfigPage() {
           Browse and edit Traefik YAML configuration files
         </p>
       </div>
-      {/* A linked file must open on the stored server, not on the default one. */}
-      {hydrated && <Suspense><ConfigWorkspace /></Suspense>}
+      <Suspense><ConfigWorkspace /></Suspense>
     </div>
   );
 }
 
 function ConfigWorkspace() {
-  const activeServerId = useUIStore((s) => s.activeServerId);
-  const source = useMemo(() => configFiles(activeServerId), [activeServerId]);
+  const { serverId } = useServerScope();
+  const source = useMemo(() => configFiles(serverId), [serverId]);
   const linkedPath = useSearchParams().get("file");
 
   return (

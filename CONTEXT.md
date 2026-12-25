@@ -12,6 +12,13 @@ _Avoid_: node, host
 A remote Instance registered in the shared list and reached through its Agent.
 _Avoid_: target, remote
 
+**Active server**:
+The Instance the UI is showing. It is the user's last choice, or the Default server if that choice is gone or was never made.
+_Avoid_: selected server, current server
+
+**Default server**:
+The Server an admin picked for browsers that have not chosen one. Without it, the default is the local Instance.
+
 **Agent**:
 TraefikUI running beside a remote Traefik, exposing that Instance to the Master.
 
