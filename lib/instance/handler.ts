@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { errorResponse } from "@/lib/error-response";
+import { revalidatedJSON } from "@/lib/json-response";
 import { PublicError } from "@/lib/public-error";
 import { isOperation, operations, type Instance, type OperationName } from "./instance";
 
@@ -36,7 +37,8 @@ export function operationHandler(group: "config" | "traefik", { authorize, insta
       const { serverId } = raw as { serverId?: unknown };
       const instance = instanceFor(typeof serverId === "string" && serverId ? serverId : null);
       // The schema and the instance agree on the input because both use this name.
-      return NextResponse.json(await instance.run<OperationName>(name, input.data as never, request.signal));
+      const output = await instance.run<OperationName>(name, input.data as never, request.signal);
+      return method === "GET" ? revalidatedJSON(request, output) : NextResponse.json(output);
     } catch (error) {
       return errorResponse(error, action, group === "traefik" ? 502 : 500);
     }

@@ -6,9 +6,21 @@ Existing profiles keep their saved interval, including the old automatically per
 
 Polling stops while the document is hidden. The local EventSource also closes, which stops its background reconnect attempts. On return, stale healthy resources refresh through TanStack Query's focus behavior. Local config queries refresh to reconcile filesystem events missed while disconnected. Failed resource queries keep their slower cadence.
 
-Config mutations and local filesystem events use the same server-specific batch. A batch waits for 500 ms without another event, with a 1.5-second maximum delay during sustained changes. Local saves usually join the watcher event emitted after the watcher's 300 ms write stability check. The batch waits for any older in-flight snapshot, then fetches the changed state once. It does not cancel and restart requests for each file. Hidden batches only mark cached queries stale. Each browser tab owns its query cache and batch; tabs do not share requests.
+Config mutations and local filesystem events use the same server-specific batch. A batch waits for 500 ms without another event, with a 1.5-second maximum delay during sustained changes. Local saves usually join the watcher event emitted after the watcher's 300 ms write stability check. The batch waits for any older in-flight snapshot, then fetches the changed state once. It does not cancel and restart requests for each file. Hidden batches only mark cached queries stale. Each browser tab owns its query cache and batch. Tabs share Traefik results on the master, described below.
+
+## Shared snapshots
+
+The master keeps the latest routers, services, middlewares, entrypoints and overview of each instance in memory, and every signed-in user and tab shares them. A result is reused for 14 seconds, just under the default polling interval, so a single tab still gets a new result on every poll. Callers that arrive during a load wait for that load. A profile that polls faster than every 15 seconds no longer gets newer data than that.
+
+A change made through the app, or a file change that the local watcher sees, makes that instance's results stale at once. Traefik applies file changes after about 2 seconds, so results loaded within 3 seconds of a change are not reused either. A failure is reused for 55 seconds, which keeps an unreachable server from being asked by every tab. Editing or removing a server, or a successful connection test, clears its results.
+
+Global Overview loads every instance with one request to `/api/resources`. It waits up to 1 second for servers that have not answered, then returns the last good result with an error or pending marker for each kind. The page asks again after 2 seconds while anything is pending. Answers carry an `ETag`, so an unchanged poll returns an empty 304.
+
+A production build with one local and one remote instance, three to five resources of each kind and four visible Global Overview tabs was observed for 30 seconds at the default interval. The tabs made 8 requests and all 8 returned 304. Each Traefik received 6 requests, the same number that one tab causes. By the scheduling model below, the same tabs would have made 48 requests before this change, 24 of them to each Traefik.
 
 ## Measurements
+
+These measurements predate shared snapshots. They describe the change from five-second to fifteen-second polling.
 
 These observations use production Next.js builds, real SQLite schemas, synthetic sessions and a local HTTP fixture. Each target returns 100 routers, 100 services and 100 middlewares. Remote requests pass through the real dashboard proxy and its outbound validation. Response bytes below are decoded JSON body bytes received by the browser, excluding headers, compression, SSE and static assets. They are not wire transfer measurements.
 

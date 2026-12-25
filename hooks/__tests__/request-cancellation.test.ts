@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { traefikQueries } from "@/hooks/traefik-queries";
-import { createGlobalResourceCombiner, globalResourceQueries } from "@/hooks/use-all-servers";
+import { resourcePollingOptions } from "@/hooks/refresh-policy";
 
 let fixture: ReturnType<typeof createServer>;
 let client: QueryClient;
@@ -60,25 +60,20 @@ describe("query cancellation and bounded retries", () => {
     await expect.poll(() => hangingClosed).toBe(2);
   });
 
-  it("keeps healthy global resources usable through failures and browser body deadlines", async () => {
-    const targets = [{ id: "healthy", name: "Healthy" }, { id: "hanging", name: "Hanging" }, { id: "failing", name: "Failing" }];
-    const observers = globalResourceQueries(targets, 30_000).map((options) => new QueryObserver(client, options));
-    const subscriptions = observers.map((observer) => observer.subscribe(() => undefined));
-    const combine = createGlobalResourceCombiner(targets);
-    const current = () => combine(observers.map((observer) => observer.getCurrentResult()));
+  it("keeps a healthy server usable through failures and browser body deadlines", async () => {
+    const [healthy, hanging, failing] = ["healthy", "hanging", "failing"].map((serverId) =>
+      new QueryObserver(client, { ...traefikQueries.routers(serverId), ...resourcePollingOptions(30_000) }));
+    const subscriptions = [healthy, hanging, failing].map((observer) => observer.subscribe(() => undefined));
     try {
-      await expect.poll(() => current().resources.length).toBe(3);
-      expect(current().isLoading).toBe(false);
-      expect(current().isFetching).toBe(true);
+      await expect.poll(() => healthy.getCurrentResult().data).toEqual([{ name: "healthy@file" }]);
+      expect(hanging.getCurrentResult().isFetching).toBe(true);
       // Polling handles recovery; each resource makes one failed attempt.
-      await expect.poll(() => counts.get("failing"), { timeout: 3_000 }).toBe(3);
-      await expect.poll(() => current().isFetching, { timeout: 17_000 }).toBe(false);
-      expect(current().resources).toHaveLength(3);
-      expect(current().serverCounts?.hanging.errors).toBe(1);
-      expect(current().serverCounts?.failing.errors).toBe(1);
-      expect(counts.get("hanging")).toBe(3);
-      expect(counts.get("healthy")).toBe(3);
-      await expect.poll(() => hangingClosed).toBe(3);
+      await expect.poll(() => failing.getCurrentResult().isError, { timeout: 3_000 }).toBe(true);
+      await expect.poll(() => hanging.getCurrentResult().isError, { timeout: 17_000 }).toBe(true);
+      expect(hanging.getCurrentResult().error?.message).toBe("Request timed out after 15 seconds");
+      expect(healthy.getCurrentResult().isSuccess).toBe(true);
+      expect(Object.fromEntries(counts)).toEqual({ healthy: 1, hanging: 1, failing: 1 });
+      await expect.poll(() => hangingClosed).toBe(1);
     } finally {
       subscriptions.forEach((unsubscribe) => unsubscribe());
     }

@@ -64,7 +64,7 @@ function ServerBadge({ name }: { name: string }) {
 type FilterType = ResourceKind | "all";
 
 export default function GlobalOverviewPage() {
-  const { resources, serverCounts, isLoading } = useAllServersResources();
+  const { resources, summaries, isLoading, error } = useAllServersResources();
   const setActiveServerId = useUIStore((s) => s.setActiveServerId);
 
   const [search, setSearch] = useState("");
@@ -86,19 +86,8 @@ export default function GlobalOverviewPage() {
     );
   }, [sorted, search, typeFilter]);
 
-  const totalRouters = Object.values(serverCounts).reduce(
-    (sum, c) => sum + c.routers,
-    0
-  );
-  const totalServices = Object.values(serverCounts).reduce(
-    (sum, c) => sum + c.services,
-    0
-  );
-  const totalMiddlewares = Object.values(serverCounts).reduce(
-    (sum, c) => sum + c.middlewares,
-    0
-  );
-  const totalServers = Object.keys(serverCounts).length;
+  const total = (kind: ResourceKind) => summaries.reduce((sum, { counts }) => sum + counts[kind], 0);
+  const across = `Across ${summaries.length} instance${summaries.length !== 1 ? "s" : ""}`;
 
   const columns: Column<GlobalResource>[] = [
     { header: "Name", accessor: (r) => r.name, className: "font-medium" },
@@ -137,33 +126,40 @@ export default function GlobalOverviewPage() {
         </p>
       </div>
 
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {summaries.length > 0 ? "Could not refresh. Showing the last known resources: " : "Failed to load resources: "}
+          {error.message}
+        </p>
+      )}
+
       {/* Summary cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatusCard
           title="Total Routers"
-          value={isLoading ? "..." : totalRouters}
-          description={`Across ${totalServers} instance${totalServers !== 1 ? "s" : ""}`}
+          value={isLoading ? "..." : total("router")}
+          description={across}
           icon={Route}
           variant="default"
         />
         <StatusCard
           title="Total Services"
-          value={isLoading ? "..." : totalServices}
-          description={`Across ${totalServers} instance${totalServers !== 1 ? "s" : ""}`}
+          value={isLoading ? "..." : total("service")}
+          description={across}
           icon={Server}
           variant="default"
         />
         <StatusCard
           title="Total Middlewares"
-          value={isLoading ? "..." : totalMiddlewares}
-          description={`Across ${totalServers} instance${totalServers !== 1 ? "s" : ""}`}
+          value={isLoading ? "..." : total("middleware")}
+          description={across}
           icon={Layers}
           variant="default"
         />
         <StatusCard
           title="Instances"
-          value={isLoading ? "..." : totalServers}
-          description={`${Object.values(serverCounts).filter((c) => !c.errors).length} healthy`}
+          value={isLoading ? "..." : summaries.length}
+          description={`${summaries.filter((s) => !s.error && !s.loading).length} healthy`}
           icon={Globe}
           variant="default"
         />
@@ -171,16 +167,18 @@ export default function GlobalOverviewPage() {
 
       {/* Per-server breakdown */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {Object.entries(serverCounts).map(([key, counts]) => (
+        {summaries.map(({ key, name, counts, error, loading }) => (
           <Card key={key}>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <Globe className="h-4 w-4 text-muted-foreground" />
-                {counts.name}
-                {counts.errors > 0 && (
-                  <Badge variant="destructive" className="ml-auto text-xs">
+                {name}
+                {error ? (
+                  <Badge variant="destructive" className="ml-auto text-xs" title={error}>
                     Error
                   </Badge>
+                ) : loading && (
+                  <Badge variant="secondary" className="ml-auto text-xs">Loading</Badge>
                 )}
               </CardTitle>
             </CardHeader>
@@ -189,17 +187,17 @@ export default function GlobalOverviewPage() {
                 <div className="flex items-center gap-1.5">
                   <Route className="h-3.5 w-3.5 text-blue-500" />
                   <span className="text-muted-foreground">Routers:</span>
-                  <span className="font-medium">{counts.routers}</span>
+                  <span className="font-medium">{counts.router}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Server className="h-3.5 w-3.5 text-purple-500" />
                   <span className="text-muted-foreground">Services:</span>
-                  <span className="font-medium">{counts.services}</span>
+                  <span className="font-medium">{counts.service}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Layers className="h-3.5 w-3.5 text-amber-500" />
                   <span className="text-muted-foreground">Middlewares:</span>
-                  <span className="font-medium">{counts.middlewares}</span>
+                  <span className="font-medium">{counts.middleware}</span>
                 </div>
               </div>
             </CardContent>

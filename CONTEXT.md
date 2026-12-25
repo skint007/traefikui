@@ -28,6 +28,10 @@ The TraefikUI that has the UI, users and Server list.
 **Resource**:
 A router, service or middleware that Traefik reports as active.
 
+**Snapshot**:
+The recent state of an Instance that the Master shares between all users. It can be a few seconds old.
+_Avoid_: cache
+
 **Config file**:
 A YAML file in an Instance's Traefik config directory. Changing it changes live routing.
 

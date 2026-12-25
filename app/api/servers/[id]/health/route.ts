@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { server } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { forgetServer } from "@/lib/instance/shared-instance";
 import { checkAgentHealth } from "@/lib/server-proxy";
 import { requestErrorMessage, requestErrorStatus } from "@/lib/request-deadline";
 import { requireSession } from "@/lib/require-session";
@@ -28,6 +29,8 @@ export async function GET(
     const health = await checkAgentHealth(srv.url, srv.apiKey, request.signal);
 
     request.signal.throwIfAborted();
+    // Pages should not keep showing an old failure for a server that is back.
+    if (health.ok) forgetServer(id);
     await db
       .update(server)
       .set({
