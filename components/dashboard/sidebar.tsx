@@ -105,7 +105,11 @@ export function Sidebar() {
           <Button
             variant="ghost"
             className="w-full justify-start gap-3 text-sidebar-foreground/70"
-            onClick={() => signOut()}
+            onClick={async () => {
+              await signOut();
+              // A full load also drops everything this session had loaded.
+              window.location.assign("/login");
+            }}
           >
             <LogOut className="h-4 w-4" />
             Sign Out

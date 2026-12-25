@@ -24,19 +24,19 @@ const TYPE_CONFIG: Record<
   router: {
     label: "Router",
     icon: Route,
-    color: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
+    color: "bg-blue-500/15 text-blue-400",
     page: "/routers",
   },
   service: {
     label: "Service",
     icon: Server,
-    color: "bg-purple-500/15 text-purple-700 dark:text-purple-400",
+    color: "bg-purple-500/15 text-purple-400",
     page: "/services",
   },
   middleware: {
     label: "Middleware",
     icon: Layers,
-    color: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+    color: "bg-amber-500/15 text-amber-400",
     page: "/middlewares",
   },
 };

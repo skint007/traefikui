@@ -1,79 +1,38 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { signUp } from "@/lib/auth-client";
+import { useRouter } from "next/navigation";
+import { ShieldOff } from "lucide-react";
+import { AuthForm } from "@/components/auth-form";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Route, ShieldOff } from "lucide-react";
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { authClient, signUp } from "@/lib/auth-client";
+import { fetchAPI } from "@/lib/client-request";
 
-const registerSchema = z
-  .object({
-    name: z.string().min(1, "Name is required"),
-    email: z.string().email("Invalid email address"),
-    password: z.string().min(8, "Password must be at least 8 characters"),
-    confirmPassword: z.string(),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords don't match",
-    path: ["confirmPassword"],
-  });
-
-type RegisterForm = z.infer<typeof registerSchema>;
+const fields = [
+  { name: "name", label: "Name", placeholder: "Admin", autoComplete: "name" },
+  { name: "email", label: "Email", type: "email", placeholder: "admin@example.com", autoComplete: "email" },
+  { name: "password", label: "Password", type: "password", minLength: 8, autoComplete: "new-password" },
+  { name: "confirmPassword", label: "Confirm Password", type: "password", autoComplete: "new-password" },
+];
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
-  const [registrationEnabled, setRegistrationEnabled] = useState<boolean | null>(null);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
-    fetch("/api/settings/registration")
-      .then((res) => res.json())
-      .then((data) => setRegistrationEnabled(data.enabled))
-      .catch(() => setRegistrationEnabled(true));
+    fetchAPI<{ enabled: boolean }>("/api/settings/registration")
+      .then((setting) => setEnabled(setting.enabled))
+      // The server still refuses a sign-up when registration is off.
+      .catch(() => setEnabled(true));
   }, []);
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<RegisterForm>({
-    resolver: zodResolver(registerSchema),
-  });
-
-  const onSubmit = async (data: RegisterForm) => {
-    setError(null);
-    const result = await signUp.email({
-      name: data.name,
-      email: data.email,
-      password: data.password,
-    });
-
-    if (result.error) {
-      setError(result.error.message ?? "Registration failed");
-    } else {
-      router.push("/");
-    }
-  };
-
-  if (registrationEnabled === false) {
+  if (enabled === false) {
     return (
       <Card>
         <CardHeader className="text-center">
-          <div className="flex justify-center mb-2">
+          <div className="mb-2 flex justify-center">
             <ShieldOff className="h-10 w-10 text-muted-foreground" />
           </div>
           <CardTitle className="text-2xl">Registration Disabled</CardTitle>
@@ -83,94 +42,33 @@ export default function RegisterPage() {
           </CardDescription>
         </CardHeader>
         <CardFooter className="justify-center">
-          <Link href="/login">
-            <Button variant="outline">Back to Sign In</Button>
-          </Link>
+          <Button asChild variant="outline"><Link href="/login">Back to Sign In</Link></Button>
         </CardFooter>
       </Card>
     );
   }
 
   return (
-    <Card>
-      <CardHeader className="text-center">
-        <div className="flex justify-center mb-2">
-          <Route className="h-10 w-10 text-primary" />
-        </div>
-        <CardTitle className="text-2xl">Create an account</CardTitle>
-        <CardDescription>
-          Set up your TraefikUI admin account
-        </CardDescription>
-      </CardHeader>
-      <form onSubmit={handleSubmit(onSubmit)}>
-        <CardContent className="space-y-4">
-          {error && (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
-              {error}
-            </div>
-          )}
-          <div className="space-y-2">
-            <Label htmlFor="name">Name</Label>
-            <Input id="name" placeholder="Admin" {...register("name")} />
-            {errors.name && (
-              <p className="text-xs text-destructive">
-                {errors.name.message}
-              </p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="admin@example.com"
-              {...register("email")}
-            />
-            {errors.email && (
-              <p className="text-xs text-destructive">
-                {errors.email.message}
-              </p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              type="password"
-              {...register("password")}
-            />
-            {errors.password && (
-              <p className="text-xs text-destructive">
-                {errors.password.message}
-              </p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="confirmPassword">Confirm Password</Label>
-            <Input
-              id="confirmPassword"
-              type="password"
-              {...register("confirmPassword")}
-            />
-            {errors.confirmPassword && (
-              <p className="text-xs text-destructive">
-                {errors.confirmPassword.message}
-              </p>
-            )}
-          </div>
-        </CardContent>
-        <CardFooter className="flex flex-col gap-3">
-          <Button type="submit" className="w-full" disabled={isSubmitting || registrationEnabled === null}>
-            {isSubmitting ? "Creating account..." : "Create Account"}
-          </Button>
-          <p className="text-sm text-muted-foreground">
-            Already have an account?{" "}
-            <Link href="/login" className="text-primary hover:underline">
-              Sign in
-            </Link>
-          </p>
-        </CardFooter>
-      </form>
-    </Card>
+    <AuthForm
+      title="Create an account"
+      description="Set up your TraefikUI admin account"
+      fields={fields}
+      submitLabel="Create Account"
+      pendingLabel="Creating account..."
+      disabled={enabled === null}
+      onSubmit={async ({ name, email, password, confirmPassword }) => {
+        if (password !== confirmPassword) return "Passwords don't match";
+        const { error } = await signUp.email({ name, email, password });
+        if (error) return error.message ?? "Registration failed";
+        // The first user becomes an admin after the session is created. Without
+        // this, the session cookie keeps the old role for up to 5 minutes.
+        await authClient.getSession({ query: { disableCookieCache: true } }).catch(() => undefined);
+        router.push("/");
+      }}
+      footer={<>
+        Already have an account?{" "}
+        <Link href="/login" className="text-primary hover:underline">Sign in</Link>
+      </>}
+    />
   );
 }
